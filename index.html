@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚾ 長青盃棒球經典賽</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, '微軟正黑體', sans-serif;
+            background-color: #166534; /* 深草綠色 */
+            background-image: repeating-linear-gradient(
+                0deg,
+                #166534,
+                #166534 40px,
+                #14532d 40px,
+                #14532d 80px
+            ); /* 棒球場草皮條紋效果 */
+            touch-action: manipulation;
+            user-select: none;
+            color: #333;
+        }
+        .btn-press { transition: transform 0.1s; }
+        .btn-press:active { transform: scale(0.95); }
+        .fade-in { animation: fadeIn 0.4s ease-in; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .pop-in { animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        
+        /* 壘包狀態顏色 */
+        .base-empty { fill: rgba(255, 255, 255, 0.3); stroke: white; }
+        .base-occupied { fill: #facc15; stroke: #ca8a04; } /* 黃色代表有人 */
+
+        /* 選項按鈕狀態 */
+        .opt-btn { transition: all 0.2s; }
+        .opt-selected { background-color: #fef08a !important; border-color: #ca8a04 !important; color: #854d0e !important; transform: scale(0.98); }
+    </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col">
+
+    <!-- 全螢幕按鈕 -->
+    <button onclick="toggleFullScreen()" class="fixed bottom-4 right-4 z-50 bg-black/60 hover:bg-black/90 text-white p-3 rounded-full shadow-lg backdrop-blur-sm transition-all border-2 border-white/30 group" title="切換全螢幕">
+        <!-- 進入全螢幕圖示 -->
+        <svg id="fs-enter-icon" xmlns="http://www.w3.org/2000/svg" class="h-7 w-7 group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+        </svg>
+        <!-- 退出全螢幕圖示 -->
+        <svg id="fs-exit-icon" xmlns="http://www.w3.org/2000/svg" class="h-7 w-7 hidden group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 21V15m0 0H3m6 0L3 21m6-18v6m0 0H3m6 0L3 3m12 18v-6m0 0h6m-6 0l6 6m-6-18v6m0 0h6m-6 0l6-6" />
+        </svg>
+    </button>
+
+    <!-- 頂部計分板 -->
+    <header id="scoreboard" class="hidden bg-black/80 backdrop-blur-sm shadow-2xl p-2 md:p-3 sticky top-0 z-10 flex-col md:flex-row justify-between items-center border-b-4 border-yellow-500 text-white">
+        <h1 class="text-xl md:text-2xl font-bold mb-1 md:mb-0 text-yellow-400">⚾ 長青盃棒球經典賽</h1>
+        
+        <div class="flex items-center space-x-4 md:space-x-10 text-xl">
+            <!-- 藍隊計分區 -->
+            <div class="flex items-center space-x-3 bg-blue-900/50 p-2 rounded-xl border border-blue-500">
+                <div class="flex flex-col items-center mr-2">
+                    <span id="score-teamA-name" class="font-bold text-blue-300 text-lg">藍隊</span>
+                    <span class="text-xs text-gray-300">答對: <span id="hits-teamA">0</span>題</span>
+                </div>
+                <!-- 壘包 SVG -->
+                <svg width="40" height="40" viewBox="0 0 100 100" class="drop-shadow-md">
+                    <polygon points="50,15 85,50 50,85 15,50" fill="none" stroke="white" stroke-width="3"/>
+                    <circle id="base-1-A" cx="85" cy="50" r="12" class="base-empty" stroke-width="2"/> <!-- 一壘 -->
+                    <circle id="base-2-A" cx="50" cy="15" r="12" class="base-empty" stroke-width="2"/> <!-- 二壘 -->
+                    <circle id="base-3-A" cx="15" cy="50" r="12" class="base-empty" stroke-width="2"/> <!-- 三壘 -->
+                </svg>
+                <div class="flex flex-col items-center ml-2">
+                    <span class="text-xs text-blue-200">得分</span>
+                    <span id="score-teamA-pts" class="font-bold text-white text-3xl">0</span>
+                </div>
+            </div>
+            
+            <div class="text-yellow-400 font-bold text-2xl">VS</div>
+            
+            <!-- 紅隊計分區 -->
+            <div class="flex items-center space-x-3 bg-red-900/50 p-2 rounded-xl border border-red-500">
+                <div class="flex flex-col items-center mr-2">
+                    <span class="text-xs text-red-200">得分</span>
+                    <span id="score-teamB-pts" class="font-bold text-white text-3xl">0</span>
+                </div>
+                <!-- 壘包 SVG -->
+                <svg width="40" height="40" viewBox="0 0 100 100" class="drop-shadow-md">
+                    <polygon points="50,15 85,50 50,85 15,50" fill="none" stroke="white" stroke-width="3"/>
+                    <circle id="base-1-B" cx="85" cy="50" r="12" class="base-empty" stroke-width="2"/> <!-- 一壘 -->
+                    <circle id="base-2-B" cx="50" cy="15" r="12" class="base-empty" stroke-width="2"/> <!-- 二壘 -->
+                    <circle id="base-3-B" cx="15" cy="50" r="12" class="base-empty" stroke-width="2"/> <!-- 三壘 -->
+                </svg>
+                <div class="flex flex-col items-center ml-2">
+                    <span id="score-teamB-name" class="font-bold text-red-300 text-lg">紅隊</span>
+                    <span class="text-xs text-gray-300">答對: <span id="hits-teamB">0</span>題</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow flex flex-col items-center justify-center p-2 max-w-7xl mx-auto w-full relative h-full overflow-y-auto">
+        
+        <!-- ==================== 畫面 1：開始設定 ==================== -->
+        <div id="setup-screen" class="text-center fade-in bg-white/95 p-6 md:p-8 rounded-3xl shadow-2xl w-full max-w-3xl border-4 border-yellow-500">
+            <div class="text-6xl mb-2">🏟️</div>
+            <h2 class="text-4xl font-bold text-green-800 mb-4">長青盃棒球經典賽</h2>
+            <p class="text-lg text-gray-700 mb-6 font-bold bg-gray-100 p-3 rounded-xl">
+                打擊規則：答對一題等於擊出一壘安打，壘上跑者推進！<br>回本壘才能得分。題目中穿插了３題「全壘打題」喔！
+            </p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div class="bg-blue-50 p-4 rounded-2xl border-4 border-blue-300">
+                    <h3 class="text-2xl font-bold text-blue-700 mb-3">隊伍一</h3>
+                    <input type="text" id="input-teamA" value="藍色猛虎隊" class="w-full text-center text-3xl p-2 border-2 border-blue-400 rounded-xl mb-3">
+                    <div class="flex items-center justify-center space-x-2">
+                        <label class="text-xl font-bold text-blue-800">先發人數:</label>
+                        <input type="number" id="input-players-teamA" value="9" min="1" class="w-20 text-center text-2xl p-2 border-2 border-blue-400 rounded-xl">
+                    </div>
+                </div>
+                <div class="bg-red-50 p-4 rounded-2xl border-4 border-red-300">
+                    <h3 class="text-2xl font-bold text-red-700 mb-3">隊伍二</h3>
+                    <input type="text" id="input-teamB" value="紅色狂龍隊" class="w-full text-center text-3xl p-2 border-2 border-red-400 rounded-xl mb-3">
+                    <div class="flex items-center justify-center space-x-2">
+                        <label class="text-xl font-bold text-red-800">先發人數:</label>
+                        <input type="number" id="input-players-teamB" value="9" min="1" class="w-20 text-center text-2xl p-2 border-2 border-red-400 rounded-xl">
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="startGame()" class="btn-press bg-green-600 hover:bg-green-700 text-white text-3xl font-bold py-4 px-16 rounded-full shadow-[0_6px_0_rgb(20,83,45)]">
+                PLAY BALL! ⚾
+            </button>
+        </div>
+
+        <!-- ==================== 畫面 2：題目與作答區 ==================== -->
+        <div id="game-screen" class="hidden w-full flex-col h-full mt-2 fade-in">
+            
+            <!-- 打擊棒次提示 -->
+            <div id="batter-announcement" class="w-full text-center py-2 rounded-xl shadow-md mb-2 text-xl md:text-2xl font-bold text-white bg-green-800 border-2 border-green-400 flex flex-col md:flex-row justify-center items-center gap-2 md:gap-6">
+                <span class="text-blue-300" id="batter-A-text">藍隊：第 1 棒</span>
+                <span class="text-yellow-400 text-xl hidden md:inline">VS</span>
+                <span class="text-red-300" id="batter-B-text">紅隊：第 1 棒</span>
+                <span class="text-white bg-red-600 px-3 py-1 rounded-lg">出來打擊！⚾</span>
+            </div>
+
+            <div id="question-card" class="bg-white/95 p-4 md:p-6 rounded-3xl shadow-2xl flex-grow flex flex-col justify-center border-t-8 border-yellow-500 relative">
+                
+                <!-- 提示標籤 -->
+                <div class="flex justify-between items-center mb-2">
+                    <span id="category-badge" class="bg-blue-100 text-blue-800 px-3 py-1 md:px-4 md:py-2 rounded-lg font-bold text-lg md:text-xl">分類</span>
+                    <span class="text-gray-600 font-bold text-xl md:text-2xl">第 <span id="question-number" class="text-black text-2xl md:text-3xl">1</span> 球</span>
+                </div>
+                <div id="homerun-warning" class="hidden absolute -top-5 left-1/2 transform -translate-x-1/2 bg-red-600 text-white px-6 py-2 rounded-full font-bold text-xl animate-pulse shadow-lg border-2 border-yellow-300">
+                    🔥 終極全壘打題 🔥
+                </div>
+
+                <!-- 題目 -->
+                <h3 id="question-text" class="text-2xl md:text-4xl text-gray-900 font-bold leading-snug mb-4 border-b-2 pb-3 border-gray-200">
+                    題目載入中...
+                </h3>
+
+                <!-- 3個選項 改為水平並排 -->
+                <div class="grid grid-cols-3 gap-3 mb-4">
+                    <div class="text-lg md:text-2xl font-bold text-gray-700 bg-gray-100 p-2 md:p-3 rounded-xl border-2 border-gray-300 flex flex-col md:flex-row items-center text-center md:text-left justify-center md:justify-start">
+                        <span class="bg-gray-800 text-white w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-full mb-1 md:mb-0 md:mr-3 shrink-0">1</span>
+                        <span id="opt-1-text" class="leading-tight">選項一</span>
+                    </div>
+                    <div class="text-lg md:text-2xl font-bold text-gray-700 bg-gray-100 p-2 md:p-3 rounded-xl border-2 border-gray-300 flex flex-col md:flex-row items-center text-center md:text-left justify-center md:justify-start">
+                        <span class="bg-gray-800 text-white w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-full mb-1 md:mb-0 md:mr-3 shrink-0">2</span>
+                        <span id="opt-2-text" class="leading-tight">選項二</span>
+                    </div>
+                    <div class="text-lg md:text-2xl font-bold text-gray-700 bg-gray-100 p-2 md:p-3 rounded-xl border-2 border-gray-300 flex flex-col md:flex-row items-center text-center md:text-left justify-center md:justify-start">
+                        <span class="bg-gray-800 text-white w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-full mb-1 md:mb-0 md:mr-3 shrink-0">3</span>
+                        <span id="opt-3-text" class="leading-tight">選項三</span>
+                    </div>
+                </div>
+
+                <!-- 兩隊鎖定答案區 -->
+                <div class="grid grid-cols-2 gap-4 bg-gray-800 p-3 rounded-2xl">
+                    <!-- 藍隊選擇 -->
+                    <div class="bg-blue-900 p-3 md:p-4 rounded-xl flex flex-col items-center">
+                        <h4 id="panel-teamA-name" class="text-blue-300 font-bold text-lg md:text-xl mb-2">藍隊答案</h4>
+                        <div class="flex space-x-2 md:space-x-4">
+                            <button onclick="selectAnswer('A', 1)" id="btn-A-1" class="opt-btn bg-white text-blue-900 font-bold text-2xl w-12 h-12 rounded-full border-4 border-blue-400">1</button>
+                            <button onclick="selectAnswer('A', 2)" id="btn-A-2" class="opt-btn bg-white text-blue-900 font-bold text-2xl w-12 h-12 rounded-full border-4 border-blue-400">2</button>
+                            <button onclick="selectAnswer('A', 3)" id="btn-A-3" class="opt-btn bg-white text-blue-900 font-bold text-2xl w-12 h-12 rounded-full border-4 border-blue-400">3</button>
+                        </div>
+                        <div id="status-A" class="mt-2 text-yellow-400 font-bold h-6">尚未選擇</div>
+                    </div>
+                    <!-- 紅隊選擇 -->
+                    <div class="bg-red-900 p-3 md:p-4 rounded-xl flex flex-col items-center">
+                        <h4 id="panel-teamB-name" class="text-red-300 font-bold text-lg md:text-xl mb-2">紅隊答案</h4>
+                        <div class="flex space-x-2 md:space-x-4">
+                            <button onclick="selectAnswer('B', 1)" id="btn-B-1" class="opt-btn bg-white text-red-900 font-bold text-2xl w-12 h-12 rounded-full border-4 border-red-400">1</button>
+                            <button onclick="selectAnswer('B', 2)" id="btn-B-2" class="opt-btn bg-white text-red-900 font-bold text-2xl w-12 h-12 rounded-full border-4 border-red-400">2</button>
+                            <button onclick="selectAnswer('B', 3)" id="btn-B-3" class="opt-btn bg-white text-red-900 font-bold text-2xl w-12 h-12 rounded-full border-4 border-red-400">3</button>
+                        </div>
+                        <div id="status-B" class="mt-2 text-yellow-400 font-bold h-6">尚未選擇</div>
+                    </div>
+                </div>
+
+                <button onclick="submitAnswers()" id="submit-btn" class="mt-4 btn-press bg-yellow-500 hover:bg-yellow-600 text-black text-3xl md:text-4xl font-bold py-3 md:py-4 rounded-2xl shadow-[0_6px_0_rgb(161,98,7)] opacity-50 cursor-not-allowed">
+                    請兩隊都鎖定答案後送出
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 畫面 3：公布解答與兩隊結果 ==================== -->
+        <div id="result-screen" class="hidden w-full flex-col h-full mt-2 fade-in">
+            <!-- 正確解答橫幅 -->
+            <div class="bg-green-600 text-white p-4 rounded-3xl shadow-xl mb-4 text-center border-4 border-white">
+                <h3 class="text-xl md:text-2xl font-bold text-green-200 mb-1">正確答案是...</h3>
+                <p id="correct-answer-text" class="text-3xl md:text-4xl font-bold">(2) 正確的選項文字</p>
+                <div id="explanation-text" class="mt-2 text-lg md:text-xl bg-green-700/50 p-3 rounded-xl text-left font-bold">
+                    解說內容...
+                </div>
+            </div>
+
+            <!-- 兩隊結算區塊 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full flex-grow">
+                <!-- 藍隊結果 -->
+                <div id="result-card-A" class="bg-white p-4 md:p-5 rounded-3xl shadow-lg border-t-8 border-blue-500 flex flex-col items-center justify-center text-center relative">
+                    <h4 id="result-name-A" class="text-2xl font-bold text-blue-700 mb-2">藍隊</h4>
+                    <p class="text-lg text-gray-500 mb-2">選擇了：<span id="choice-text-A" class="font-bold text-black">選項</span></p>
+                    
+                    <div id="outcome-A" class="text-3xl md:text-4xl font-bold mb-3 h-12 flex items-center justify-center">
+                        結果...
+                    </div>
+                    
+                    <!-- 盜壘按鈕 (答錯時顯示) -->
+                    <button onclick="openStealModal('A')" id="steal-btn-A" class="hidden btn-press bg-purple-600 text-white text-xl md:text-2xl font-bold py-2 px-6 rounded-full shadow-lg border-2 border-white animate-bounce">
+                        🏃‍♂️ 啟動盜壘任務！
+                    </button>
+                    <!-- 完成標記 -->
+                    <div id="done-mark-A" class="hidden text-xl font-bold text-gray-400 bg-gray-100 py-1 px-5 rounded-full">
+                        已結算完畢 ✅
+                    </div>
+                </div>
+
+                <!-- 紅隊結果 -->
+                <div id="result-card-B" class="bg-white p-4 md:p-5 rounded-3xl shadow-lg border-t-8 border-red-500 flex flex-col items-center justify-center text-center relative">
+                    <h4 id="result-name-B" class="text-2xl font-bold text-red-700 mb-2">紅隊</h4>
+                    <p class="text-lg text-gray-500 mb-2">選擇了：<span id="choice-text-B" class="font-bold text-black">選項</span></p>
+                    
+                    <div id="outcome-B" class="text-3xl md:text-4xl font-bold mb-3 h-12 flex items-center justify-center">
+                        結果...
+                    </div>
+                    
+                    <button onclick="openStealModal('B')" id="steal-btn-B" class="hidden btn-press bg-purple-600 text-white text-xl md:text-2xl font-bold py-2 px-6 rounded-full shadow-lg border-2 border-white animate-bounce">
+                        🏃‍♂️ 啟動盜壘任務！
+                    </button>
+                    <div id="done-mark-B" class="hidden text-xl font-bold text-gray-400 bg-gray-100 py-1 px-5 rounded-full">
+                        已結算完畢 ✅
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="nextQuestion()" id="next-q-btn" class="hidden mt-4 btn-press bg-blue-600 hover:bg-blue-700 text-white text-3xl font-bold py-3 md:py-4 rounded-xl shadow-lg w-full">
+                準備投出下一球 ➡️
+            </button>
+        </div>
+
+        <!-- ==================== 盜壘任務彈出層 ==================== -->
+        <div id="steal-modal" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+            <div class="bg-purple-100 p-6 md:p-8 rounded-[2rem] shadow-2xl max-w-2xl w-full text-center border-8 border-purple-500 pop-in flex flex-col max-h-[90vh]">
+                <div class="text-6xl mb-2">🗣️</div>
+                <h3 class="text-3xl font-bold text-purple-800 mb-2">盜壘小任務</h3>
+                <p class="text-lg text-gray-600 mb-4 font-bold">請派一位隊員大聲完成以下任務：</p>
+                
+                <div id="steal-task-text" class="text-3xl md:text-4xl font-bold text-gray-900 bg-white p-6 rounded-2xl border-4 border-purple-300 mb-6 shadow-inner overflow-y-auto">
+                    載入任務中...
+                </div>
+                
+                <p class="text-base text-gray-500 mb-4">（由裁判判定是否成功）</p>
+                <div class="flex gap-4">
+                    <button onclick="resolveSteal(true)" class="btn-press flex-1 bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-3 rounded-2xl shadow-lg">
+                        ✅ 任務成功<br><span class="text-base">(算作安打上壘)</span>
+                    </button>
+                    <button onclick="resolveSteal(false)" class="btn-press flex-1 bg-gray-500 hover:bg-gray-600 text-white text-2xl font-bold py-3 rounded-2xl shadow-lg">
+                        ❌ 放棄/失敗<br><span class="text-base">(盜壘刺殺出局)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 畫面 4：比賽結束 ==================== -->
+        <div id="end-screen" class="hidden text-center fade-in bg-white/95 p-6 md:p-10 rounded-3xl shadow-2xl w-full max-w-4xl border-t-8 border-yellow-500">
+            <div class="text-7xl mb-4">🏆</div>
+            <h2 class="text-5xl font-bold text-gray-800 mb-8">比賽結束！</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-10">
+                <div class="bg-blue-50 p-8 rounded-3xl border-4 border-blue-300 relative overflow-hidden">
+                    <h3 id="final-teamA-name" class="text-4xl font-bold text-blue-700 mb-4">藍隊</h3>
+                    <p class="text-6xl font-extrabold text-blue-600"><span id="final-teamA-score">0</span> 分</p>
+                    <p class="text-xl text-gray-500 mt-2">共擊出 <span id="final-teamA-hits">0</span> 支安打</p>
+                </div>
+                <div class="bg-red-50 p-8 rounded-3xl border-4 border-red-300 relative overflow-hidden">
+                    <h3 id="final-teamB-name" class="text-4xl font-bold text-red-700 mb-4">紅隊</h3>
+                    <p class="text-6xl font-extrabold text-red-600"><span id="final-teamB-score">0</span> 分</p>
+                    <p class="text-xl text-gray-500 mt-2">共擊出 <span id="final-teamB-hits">0</span> 支安打</p>
+                </div>
+            </div>
+            
+            <div class="bg-yellow-100 border-4 border-yellow-400 p-8 rounded-2xl mb-10">
+                <h3 class="text-4xl font-bold text-gray-700 mb-4">總冠軍是...</h3>
+                <p id="winner-announcement" class="text-6xl font-extrabold text-red-600 animate-pulse">🎉 樂活勇士隊 🎉</p>
+            </div>
+
+            <button onclick="location.reload()" class="btn-press bg-green-600 hover:bg-green-700 text-white text-3xl font-bold py-5 px-16 rounded-full shadow-lg">
+                🔄 重新舉辦比賽
+            </button>
+        </div>
+
+    </main>
+
+    <script>
+        // --- 題庫與任務資料 ---
+        const questions = [
+            // 台中市政與在地 (第1~5題)
+            { category: "台中在地", isHard: false, question: "台中的捷運，目前已經通車的那一條路線是什麼顏色？", options: ["藍線", "綠線", "紅線"], correct: 2, explanation: "沒錯！綠線從北屯總站一路開到高鐵台中站，非常方便喔！" },
+            { category: "台中在地", isHard: false, question: "常常舉辦國際棒球賽，讓全台灣熱血沸騰的台中棒球場叫做什麼？", options: ["洲際棒球場", "台北大巨蛋", "樂天桃園球場"], correct: 1, explanation: "答對了！大巨蛋在台北，台中的驕傲是「洲際棒球場」！" },
+            { category: "台中在地", isHard: false, question: "台中公園裡有一個很有名、建在湖上面的市定古蹟叫做什麼？", options: ["望月亭", "湖心亭", "醉月亭"], correct: 2, explanation: "答對了！湖心亭可是台中的百年地標，大家以前約會必去的地方！" },
+            { category: "台中在地", isHard: false, question: "台中的「中央公園」非常大，請問它以前是什麼地方改建的？", options: ["水湳機場", "清泉崗機場", "成功嶺營區"], correct: 1, explanation: "沒錯！以前是水湳機場飛機起降的地方，現在變成超大公園。" },
+            { category: "台中在地", isHard: false, question: "台中和平區的梨山，出產很多好吃的溫帶水果，下列哪一種「不是」梨山特產？", options: ["水蜜桃", "雪梨", "香蕉"], correct: 3, explanation: "答對！香蕉通常種在天氣比較熱的平地，梨山出產的是高山水果喔！" },
+            
+            // 穿插第一道全壘打題 (第6題)
+            { category: "終極挑戰", isHard: true, question: "台中火車站的「舊站」是一座非常美麗的歷史建築，請問它是什麼時代建造的？", options: ["清朝時期", "日治時期", "國民政府時期"], correct: 2, explanation: "答對了！台中火車站舊站是日治時期(1917年)建成的百年古蹟喔！" },
+
+            // 國際時事與體育 (第7~11題)
+            { category: "國際時事", isHard: false, question: "2024年的夏季奧林匹克運動會（奧運），舉辦的城市是在哪裡？", options: ["日本東京", "法國巴黎", "美國洛杉磯"], correct: 2, explanation: "答對了！運動員們在浪漫的法國巴黎鐵塔旁邊比賽呢！" },
+            { category: "國際時事", isHard: false, question: "下一屆的2028年奧運將在美國洛杉磯舉辦，哪一個項目將「重新回歸」成為正式比賽？", options: ["拔河", "棒球", "撞球"], correct: 2, explanation: "沒錯！到時候我們又能看到台灣棒球隊在奧運為國爭光了！" },
+            { category: "國際時事", isHard: false, question: "現在全世界天氣越來越極端，夏天越來越熱，這種現象稱為什麼？", options: ["全球暖化", "全球冷化", "臭氧層破洞"], correct: 1, explanation: "答對！因為全球暖化(氣候變遷)，大家夏天一定要多喝水防中暑！" },
+            { category: "國際時事", isHard: false, question: "電視上常講的「AI」能幫忙寫文章、畫畫，它的中文叫做什麼？", options: ["虛擬實境", "人工智慧", "雲端運算"], correct: 2, explanation: "答對！現在科技很進步，連手機裡都有AI(人工智慧)可以陪人聊天呢。" },
+            { category: "國際時事", isHard: false, question: "根據聯合國統計，目前世界上「人口最多」的國家是哪一個？", options: ["中國", "美國", "印度"], correct: 3, explanation: "答對囉！印度的人口已經超越中國，成為世界第一了！" },
+            
+            // 穿插第二道全壘打題 (第12題)
+            { category: "終極挑戰", isHard: true, question: "詐騙集團用語音或影片「模仿親友的臉跟聲音」借錢，這項AI技術稱為什麼？", options: ["區塊鏈 (Blockchain)", "深偽技術 (Deepfake)", "元宇宙 (Metaverse)"], correct: 2, explanation: "太厲害了！深偽技術(Deepfake)可以造假影片，親友視訊借錢一定要再三確認！" },
+
+            // 防詐騙與生活常識 (第13~17題)
+            { category: "防詐騙考驗", isHard: false, question: "收到LINE訊息說「政府發放5000元老人津貼，點網址領取」，該怎麼做？", options: ["馬上點進去輸入帳號", "轉傳給所有親朋好友", "絕對不要點擊並忽略"], correct: 3, explanation: "正確！這是標準的「釣魚詐騙」，政府不會用LINE傳網址叫你領錢！" },
+            { category: "防詐騙考驗", isHard: false, question: "接到電話對方哭著說：「阿嬤！我被綁架了快匯錢！」第一步應該怎麼做？", options: ["先掛斷電話去查證", "趕快去銀行匯款", "在電話裡跟他聊天"], correct: 1, explanation: "答對了！遇到要錢的電話「一聽、二掛、三查證(打165)」就對了！" },
+            { category: "防詐騙考驗", isHard: false, question: "收到政府繳水費或電費的簡訊，請問台灣政府的真實網址通常會有什麼字？", options: [".com", ".gov.tw", ".org"], correct: 2, explanation: "答對！「gov」代表政府，看到 .com 結尾的繳費網址絕對是假的！" },
+            { category: "防詐騙考驗", isHard: false, question: "煮菜時如果不小心稍微燙傷，最好的第一步急救方法是什麼？", options: ["塗抹牙膏", "擦麵速力達母", "用冷水沖洗"], correct: 3, explanation: "正確！「沖、脫、泡、蓋、送」，一定要先用冷水沖，千萬別塗偏方！" },
+            { category: "防詐騙考驗", isHard: false, question: "網路上看到最新蘋果手機只要1000元台幣（原價三萬），你覺得是？", options: ["老闆佛心大拍賣", "絕對是詐騙", "限量搶購要買要快"], correct: 2, explanation: "答對！（揮棒！）賠錢生意沒人做，價格低得太離譜絕對是詐騙！" },
+            
+            // 最後一道全壘打題 (第18題)
+            { category: "終極挑戰", isHard: true, question: "棒球比賽中，防守方讓擊球員連續三次揮棒落空或沒有擊中好球，這稱為什麼？", options: ["三振出局 (Strike out)", "四壞保送 (Walk)", "雙殺 (Double play)"], correct: 1, explanation: "全壘打！這就是最經典的「三振出局」，大家都是懂棒球的智多星！" }
+        ];
+
+        const stealTasks = [
+            "對著隔壁的人說出一句讚美的話！",
+            "大聲說出你今天早上吃的一樣食物！",
+            "分享一個你最近在電視上看到的新聞！",
+            "用台語或客語講出自己的名字！",
+            "對著對手隊伍的其中一人比個愛心！",
+            "說出一種你在台中最喜歡去的地方！",
+            "大聲說出一種預防中暑的方法！",
+            "說出你最喜歡的一首老歌歌名！",
+            "雙手舉高，大喊一聲「我是最棒的」！",
+            "說出一個你最喜歡吃的水果！"
+        ];
+
+        // --- 狀態變數 ---
+        let teamA = { name: "", players: 9, score: 0, hits: 0, bases: [false, false, false], selected: null, resolved: false };
+        let teamB = { name: "", players: 9, score: 0, hits: 0, bases: [false, false, false], selected: null, resolved: false };
+        let currentQuestionIndex = 0;
+        let currentStealingTeam = null; // 正在執行任務的隊伍
+
+        // --- DOM 元素獲取 ---
+        const ui = {
+            screens: {
+                setup: document.getElementById('setup-screen'),
+                game: document.getElementById('game-screen'),
+                result: document.getElementById('result-screen'),
+                end: document.getElementById('end-screen')
+            },
+            board: document.getElementById('scoreboard'),
+            steals: document.getElementById('steal-modal'),
+            submitBtn: document.getElementById('submit-btn'),
+            nextQBtn: document.getElementById('next-q-btn')
+        };
+
+        // --- 遊戲邏輯函數 ---
+
+        function startGame() {
+            teamA.name = document.getElementById('input-teamA').value || "藍隊";
+            teamA.players = parseInt(document.getElementById('input-players-teamA').value) || 9;
+            teamB.name = document.getElementById('input-teamB').value || "紅隊";
+            teamB.players = parseInt(document.getElementById('input-players-teamB').value) || 9;
+            
+            document.getElementById('score-teamA-name').innerText = teamA.name;
+            document.getElementById('panel-teamA-name').innerText = teamA.name;
+            document.getElementById('result-name-A').innerText = teamA.name;
+            
+            document.getElementById('score-teamB-name').innerText = teamB.name;
+            document.getElementById('panel-teamB-name').innerText = teamB.name;
+            document.getElementById('result-name-B').innerText = teamB.name;
+
+            ui.screens.setup.classList.add('hidden');
+            ui.board.classList.remove('hidden');
+            ui.board.classList.add('flex');
+            ui.screens.game.classList.remove('hidden');
+            ui.screens.game.classList.add('flex');
+            
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            const q = questions[currentQuestionIndex];
+            
+            // 重設狀態
+            teamA.selected = null;
+            teamB.selected = null;
+            teamA.resolved = false;
+            teamB.resolved = false;
+            updateSelectionUI();
+
+            // 更新打擊棒次
+            let batterA = (currentQuestionIndex % teamA.players) + 1;
+            let batterB = (currentQuestionIndex % teamB.players) + 1;
+            document.getElementById('batter-A-text').innerText = `${teamA.name}：第 ${batterA} 棒`;
+            document.getElementById('batter-B-text').innerText = `${teamB.name}：第 ${batterB} 棒`;
+
+            // 渲染題目
+            document.getElementById('question-number').innerText = currentQuestionIndex + 1;
+            document.getElementById('category-badge').innerText = q.category;
+            document.getElementById('question-text').innerText = q.question;
+            document.getElementById('opt-1-text').innerText = q.options[0];
+            document.getElementById('opt-2-text').innerText = q.options[1];
+            document.getElementById('opt-3-text').innerText = q.options[2];
+
+            if (q.isHard) {
+                document.getElementById('homerun-warning').classList.remove('hidden');
+                document.getElementById('question-card').classList.replace('border-yellow-500', 'border-red-600');
+            } else {
+                document.getElementById('homerun-warning').classList.add('hidden');
+                document.getElementById('question-card').classList.replace('border-red-600', 'border-yellow-500');
+            }
+        }
+
+        // 選擇答案 (防偷看設計，按鈕變色但不顯示選了幾號給對方看)
+        function selectAnswer(teamChar, optIndex) {
+            const team = teamChar === 'A' ? teamA : teamB;
+            team.selected = optIndex;
+            updateSelectionUI();
+        }
+
+        function updateSelectionUI() {
+            // 清除藍隊樣式
+            [1,2,3].forEach(i => document.getElementById(`btn-A-${i}`).classList.remove('opt-selected'));
+            if(teamA.selected) {
+                document.getElementById(`btn-A-${teamA.selected}`).classList.add('opt-selected');
+                document.getElementById('status-A').innerText = "✅ 已鎖定";
+                document.getElementById('status-A').className = "mt-2 text-green-400 font-bold h-6";
+            } else {
+                document.getElementById('status-A').innerText = "尚未選擇";
+                document.getElementById('status-A').className = "mt-2 text-yellow-400 font-bold h-6";
+            }
+
+            // 清除紅隊樣式
+            [1,2,3].forEach(i => document.getElementById(`btn-B-${i}`).classList.remove('opt-selected'));
+            if(teamB.selected) {
+                document.getElementById(`btn-B-${teamB.selected}`).classList.add('opt-selected');
+                document.getElementById('status-B').innerText = "✅ 已鎖定";
+                document.getElementById('status-B').className = "mt-2 text-green-400 font-bold h-6";
+            } else {
+                document.getElementById('status-B').innerText = "尚未選擇";
+                document.getElementById('status-B').className = "mt-2 text-yellow-400 font-bold h-6";
+            }
+
+            // 檢查送出按鈕
+            if(teamA.selected && teamB.selected) {
+                ui.submitBtn.disabled = false;
+                ui.submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                ui.submitBtn.innerText = "揭曉答案 ⚾";
+            } else {
+                ui.submitBtn.disabled = true;
+                ui.submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                ui.submitBtn.innerText = "請兩隊都鎖定答案後送出";
+            }
+        }
+
+        function submitAnswers() {
+            if(!teamA.selected || !teamB.selected) return;
+            
+            const q = questions[currentQuestionIndex];
+            
+            // 切換畫面
+            ui.screens.game.classList.remove('flex');
+            ui.screens.game.classList.add('hidden');
+            ui.screens.result.classList.remove('hidden');
+            ui.screens.result.classList.add('flex');
+
+            // 顯示解答
+            document.getElementById('correct-answer-text').innerText = `(${q.correct}) ${q.options[q.correct-1]}`;
+            document.getElementById('explanation-text').innerHTML = q.explanation;
+
+            // 處理並顯示兩隊結果
+            processResultUI('A', q);
+            processResultUI('B', q);
+            
+            // 立即顯示下一題按鈕，不必等盜壘任務
+            ui.nextQBtn.classList.remove('hidden');
+        }
+
+        // 棒球壘包與得分邏輯
+        function executeHit(teamObj) {
+            teamObj.hits++;
+            // 一壘安打推進邏輯: 3壘回來得分, 2壘去3壘, 1壘去2壘, 打者上1壘
+            if (teamObj.bases[2]) { teamObj.score++; teamObj.bases[2] = false; } // 3B -> Home
+            if (teamObj.bases[1]) { teamObj.bases[2] = true; teamObj.bases[1] = false; } // 2B -> 3B
+            if (teamObj.bases[0]) { teamObj.bases[1] = true; teamObj.bases[0] = false; } // 1B -> 2B
+            teamObj.bases[0] = true; // Batter -> 1B
+        }
+
+        function executeHomeRun(teamObj) {
+            teamObj.hits++;
+            let runsOnBase = (teamObj.bases[0]?1:0) + (teamObj.bases[1]?1:0) + (teamObj.bases[2]?1:0);
+            teamObj.score += (runsOnBase + 1); // 壘上人數 + 打者
+            teamObj.bases = [false, false, false]; // 清空壘包
+        }
+
+        function updateScoreboardUI() {
+            // 藍隊
+            document.getElementById('score-teamA-pts').innerText = teamA.score;
+            document.getElementById('hits-teamA').innerText = teamA.hits;
+            document.getElementById('base-1-A').className.baseVal = teamA.bases[0] ? 'base-occupied' : 'base-empty';
+            document.getElementById('base-2-A').className.baseVal = teamA.bases[1] ? 'base-occupied' : 'base-empty';
+            document.getElementById('base-3-A').className.baseVal = teamA.bases[2] ? 'base-occupied' : 'base-empty';
+            
+            // 紅隊
+            document.getElementById('score-teamB-pts').innerText = teamB.score;
+            document.getElementById('hits-teamB').innerText = teamB.hits;
+            document.getElementById('base-1-B').className.baseVal = teamB.bases[0] ? 'base-occupied' : 'base-empty';
+            document.getElementById('base-2-B').className.baseVal = teamB.bases[1] ? 'base-occupied' : 'base-empty';
+            document.getElementById('base-3-B').className.baseVal = teamB.bases[2] ? 'base-occupied' : 'base-empty';
+        }
+
+        function processResultUI(teamChar, q) {
+            const teamObj = teamChar === 'A' ? teamA : teamB;
+            const choiceText = q.options[teamObj.selected - 1];
+            document.getElementById(`choice-text-${teamChar}`).innerText = `(${teamObj.selected}) ${choiceText}`;
+            
+            const isCorrect = teamObj.selected === q.correct;
+            const outcomeDiv = document.getElementById(`outcome-${teamChar}`);
+            const stealBtn = document.getElementById(`steal-btn-${teamChar}`);
+            const doneMark = document.getElementById(`done-mark-${teamChar}`);
+            
+            stealBtn.classList.add('hidden');
+            doneMark.classList.add('hidden');
+
+            if (isCorrect) {
+                if (q.isHard) {
+                    executeHomeRun(teamObj);
+                    outcomeDiv.innerHTML = `<span class="text-red-500 pop-in">🔥 全壘打！得分！ 🔥</span>`;
+                } else {
+                    executeHit(teamObj);
+                    outcomeDiv.innerHTML = `<span class="text-green-500 pop-in">⚾ 安打！推進壘包</span>`;
+                }
+                teamObj.resolved = true;
+                doneMark.classList.remove('hidden');
+                updateScoreboardUI();
+            } else {
+                outcomeDiv.innerHTML = `<span class="text-gray-500">❌ 揮棒落空出局</span>`;
+                stealBtn.classList.remove('hidden');
+                teamObj.resolved = false;
+            }
+        }
+
+        // --- 盜壘邏輯 ---
+        function openStealModal(teamChar) {
+            currentStealingTeam = teamChar;
+            const randomTask = stealTasks[Math.floor(Math.random() * stealTasks.length)];
+            document.getElementById('steal-task-text').innerText = randomTask;
+            ui.steals.classList.remove('hidden');
+        }
+
+        function resolveSteal(isSuccess) {
+            ui.steals.classList.add('hidden');
+            const teamObj = currentStealingTeam === 'A' ? teamA : teamB;
+            const outcomeDiv = document.getElementById(`outcome-${currentStealingTeam}`);
+            const stealBtn = document.getElementById(`steal-btn-${currentStealingTeam}`);
+            const doneMark = document.getElementById(`done-mark-${currentStealingTeam}`);
+            
+            stealBtn.classList.add('hidden');
+
+            if (isSuccess) {
+                // 任務成功算作安打
+                executeHit(teamObj);
+                outcomeDiv.innerHTML = `<span class="text-purple-600 pop-in">🏃‍♂️ 盜壘成功！(安打)</span>`;
+                updateScoreboardUI();
+            } else {
+                outcomeDiv.innerHTML = `<span class="text-gray-500">❌ 盜壘失敗刺殺</span>`;
+            }
+
+            teamObj.resolved = true;
+            doneMark.classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            ui.screens.result.classList.remove('flex');
+            ui.screens.result.classList.add('hidden');
+            ui.nextQBtn.classList.add('hidden');
+
+            currentQuestionIndex++;
+
+            if (currentQuestionIndex < questions.length) {
+                ui.screens.game.classList.remove('hidden');
+                ui.screens.game.classList.add('flex');
+                loadQuestion();
+            } else {
+                showEndScreen();
+            }
+        }
+
+        function showEndScreen() {
+            ui.board.classList.add('hidden');
+            ui.board.classList.remove('flex');
+            ui.screens.end.classList.remove('hidden');
+
+            document.getElementById('final-teamA-name').innerText = teamA.name;
+            document.getElementById('final-teamA-score').innerText = teamA.score;
+            document.getElementById('final-teamA-hits').innerText = teamA.hits;
+            
+            document.getElementById('final-teamB-name').innerText = teamB.name;
+            document.getElementById('final-teamB-score').innerText = teamB.score;
+            document.getElementById('final-teamB-hits').innerText = teamB.hits;
+
+            const winnerAnnouncement = document.getElementById('winner-announcement');
+            
+            if (teamA.score > teamB.score) {
+                winnerAnnouncement.innerText = `🏆 ${teamA.name} 🏆`;
+                winnerAnnouncement.className = "text-6xl font-extrabold text-blue-600 animate-pulse";
+            } else if (teamB.score > teamA.score) {
+                winnerAnnouncement.innerText = `🏆 ${teamB.name} 🏆`;
+                winnerAnnouncement.className = "text-6xl font-extrabold text-red-600 animate-pulse";
+            } else {
+                // 如果得分平手，比安打數
+                if(teamA.hits > teamB.hits) {
+                    winnerAnnouncement.innerHTML = `🏆 ${teamA.name} 🏆<br><span class="text-3xl text-gray-500">(安打數較多獲勝)</span>`;
+                    winnerAnnouncement.className = "text-6xl font-extrabold text-blue-600 animate-pulse";
+                } else if (teamB.hits > teamA.hits) {
+                    winnerAnnouncement.innerHTML = `🏆 ${teamB.name} 🏆<br><span class="text-3xl text-gray-500">(安打數較多獲勝)</span>`;
+                    winnerAnnouncement.className = "text-6xl font-extrabold text-red-600 animate-pulse";
+                } else {
+                    winnerAnnouncement.innerText = `🤝 完美的平手！都是 MVP！ 🤝`;
+                    winnerAnnouncement.className = "text-5xl font-extrabold text-green-600 animate-pulse";
+                }
+            }
+        }
+
+        // --- 全螢幕控制 ---
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.warn(`無法進入全螢幕模式: ${err.message}`);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        // 監聽全螢幕狀態改變以切換圖示
+        document.addEventListener('fullscreenchange', () => {
+            const enterIcon = document.getElementById('fs-enter-icon');
+            const exitIcon = document.getElementById('fs-exit-icon');
+            if (document.fullscreenElement) {
+                enterIcon.classList.add('hidden');
+                exitIcon.classList.remove('hidden');
+            } else {
+                enterIcon.classList.remove('hidden');
+                exitIcon.classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+</html>
